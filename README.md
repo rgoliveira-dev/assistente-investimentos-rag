@@ -1,32 +1,34 @@
 # Assistente de Investimentos com RAG
 
-Assistente que responde perguntas sobre a carteira registrada na API de investimentos, buscando os dados reais antes de responder e citando a fonte de cada resposta.
+Assistente que responde perguntas sobre a carteira registrada na API de investimentos, citando as fontes usadas em cada resposta.
 
-## O problema
+## Como funciona
 
-Um modelo de linguagem sozinho não conhece os dados da carteira. Sem acesso aos registros reais, ele responde de memória e pode inventar números. Este projeto resolve isso com RAG: antes de responder, o sistema busca os registros relevantes da carteira e entrega esses trechos como contexto para o modelo, que responde só com base neles e cita quais registros usou. Se não houver dado suficiente, a resposta é dizer isso, nunca inventar.
+1. Ingestão: o serviço lê os investimentos da API Relatório de Investimentos.
+2. Documentos: cada registro vira um texto curto com nome, tipo, valores, lucro e participação na carteira.
+3. Busca vetorial: os documentos são indexados localmente com TF-IDF e similaridade de cosseno, e a pergunta recupera os trechos mais parecidos.
+4. Resposta fundamentada: com a chave da OpenAI no ambiente, o LLM responde somente com base nos trechos recuperados e cita o id da fonte. Sem chave, a resposta é montada direto dos dados recuperados. Sem dado suficiente, o assistente diz isso em vez de inventar número.
+5. Interface: endpoint FastAPI POST /perguntar, devolvendo resposta e fontes.
 
-## Arquitetura
+## Exemplo real
 
-1. Fonte de dados: a API Relatório de Investimentos, já publicada e dockerizada, em https://api-relatorio-investimentos.vercel.app
-2. Ingestão: um script lê os investimentos da API e transforma cada registro em um documento de texto curto e legível.
-3. Busca: os documentos viram vetores em um banco vetorial leve e local, e a pergunta do usuário busca os documentos mais parecidos.
-4. Resposta: o LLM recebe a pergunta mais os documentos encontrados e responde só com base neles, citando as fontes.
-5. Interface: endpoint FastAPI POST /perguntar, recebendo a pergunta e devolvendo resposta e fontes.
+Pergunta: Qual ativo concentra a maior parte da carteira?
 
-## Perguntas que o assistente precisa responder bem
+Resposta: O ativo que concentra a maior parte da carteira e Tesouro Selic 2029 (exemplo), com R$ 4350.00, cerca de 40.84% do valor atual [14].
 
-1. Qual ativo concentra a maior parte da carteira?
-2. Quanto rendeu cada posição no período registrado?
-3. Quais investimentos vencem nos próximos 90 dias?
-4. O que mudou na carteira desde o mês passado?
+Os registros de exemplo são fictícios e recriáveis pelo seed.py quando a API está vazia. A carteira real nunca entra, porque o banco da API é público e compartilhado.
+
+## Como rodar
+
+    uv sync
+    uv run python seed.py
+    uv run uvicorn app:app --port 8001
+    uv run pytest -q
+
+A chave do LLM fica só em variável de ambiente OPENAI_API_KEY, fora do código e fora do Git.
 
 ## Decisões
 
-1. Reaproveitar a API existente como fonte, sem base paralela.
-2. Chave de API do LLM fora do código, em variável de ambiente, com .env fora do Git desde o primeiro commit.
-3. Teste mínimo: uma pergunta conhecida com resposta conhecida, conferida de forma automática.
-
-## Estado atual
-
-Desenho fechado em 22/12/2026. Próximo passo: ingestão, busca e resposta funcionando de ponta a ponta com poucos registros.
+- Índice vetorial leve e local, sem serviço externo, para a primeira versão provar o fluxo inteiro com custo zero.
+- Seed fictício e idempotente para reprodutibilidade, porque qualquer pessoa pode apagar os dados da API pública.
+- Teste automático da pergunta conhecida, conferindo resposta, percentual e fonte citada.
